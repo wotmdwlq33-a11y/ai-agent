@@ -25,7 +25,7 @@ flowchart TD
     CFG["config.py<br/>환경변수 · .env"] -.-> CLI
     CFG -.-> J
     K["korean.py<br/>시간대 · 요일 · 조사"] -.-> L
-    T["tools.py<br/>도구 레지스트리"] -.-> L
+    L -.-> T["tools.py<br/>도구 레지스트리"]
     I["integrations.py<br/>외부 API 인터페이스 (구현 없음)"]
     S1 & S6 & S5 & M --> ST["storage.py<br/>원자적 저장 · 파일 잠금"]
     ST --> D[("데이터 폴더<br/>~/.jev")]

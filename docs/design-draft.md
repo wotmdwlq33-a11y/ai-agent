@@ -159,12 +159,12 @@ flowchart TD
 **저장소 `jev/storage.py` — 현재 상태: 구현됨**
 
 - 임시 파일에 쓴 뒤 `os.replace`로 바꿔 끼워, 저장 중 끊겨도 파일이 깨지지 않는다.
-- 메모·알림 파일을 고칠 때는 `<파일>.lock`에 배타적 잠금을 건다(POSIX `fcntl`, Windows `msvcrt`).
-- 깨진 메모·알림 파일은 덮어쓰지 않고 오류를 알린다.
+- 메모·알림·할 일 파일(`memos.json`, `reminders.json`, `todos.json`)을 고칠 때는 `<파일>.lock`에 배타적 잠금을 건다(POSIX `fcntl`, Windows `msvcrt`).
+- 깨진 메모·알림·할 일 파일(JSON 오류나 형식이 맞지 않는 항목)은 덮어쓰지 않고 오류를 알린다.
 
 **제안 / 다음 단계**
 
-- 새 저장 파일도 반드시 `storage.py`의 원자적 저장과 잠금을 쓴다. 할 일(`todos.json`)은 이미 그렇게 돼 있다.
+- 새 저장 파일도 반드시 `storage.py`의 원자적 저장과 잠금을 쓴다.
 - 메모·할 일 내용을 Claude에게 넘기지 않는 현재 동작을 유지한다(개인정보 기본값).
 
 **열린 질문**
