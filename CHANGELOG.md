@@ -1,5 +1,20 @@
 # 변경 기록
 
+## 미출시
+
+### 추가
+- 할 일 관리를 로컬 기능으로 추가했습니다. API 호출 없이 처리하고 `todos.json`(`JEV_HOME`)에 저장합니다.
+  - 추가: "할 일: 보고서 쓰기", "투두: 운동". 앞에 "12월 1일까지"처럼 붙이면 마감일이 들어갑니다.
+  - 목록: "할 일 목록"은 미완료만, "할 일 전체"는 완료한 것까지 보여 줍니다(50개까지). 마감일은 D-n으로 표시합니다.
+  - 완료·삭제: "할 일 완료 2", "1번 할 일 삭제".
+  - 최대 500자, 1000개. 지운 번호는 다시 쓰지 않습니다. 메모·알림과 같이 파일 잠금(`todos.json.lock`)과 원자적 저장을 씁니다.
+- 도구 레지스트리(`jev/tools.py`): 로컬 기능을 이름·설명과 함께 등록하고 찾아 실행하는 `Tool`, `ToolRegistry`,
+  `default_registry()`. 아직 라우팅·실행 흐름에는 연결하지 않았습니다.
+- 외부 연동 인터페이스(`jev/integrations.py`): 캘린더(`CalendarProvider`), 날씨(`WeatherProvider`),
+  알림 전송(`NotificationSender`) Protocol과 자료형. 실제 구현은 없고, 자리표시자(`Unconfigured*`)는 호출하면
+  `NotImplementedError`를 냅니다.
+- 설계 초안 문서 `docs/design-draft.md` (사용자 검토 전).
+
 ## 0.2.0
 
 ### 추가

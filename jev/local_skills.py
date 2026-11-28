@@ -12,16 +12,18 @@ from jev.korean import TIMEZONE as TIMEZONE  # 하위 호환: local_skills.TIMEZ
 from jev.korean import WEEKDAYS, format_date, josa, localize
 from jev.korean import now as now
 from jev.router import route
-from jev.skills import holidays, memo, reminders, timeparse, units
+from jev.skills import holidays, memo, reminders, timeparse, todo, units
 from jev.storage import StorageError
 
 MEMO_LIST_LIMIT = 30
+TODO_LIST_LIMIT = 50
 SEARCH_LIMIT = 30
 
 HELP_TEXT = """\
 저는 Jev입니다. 이렇게 쓸 수 있어요 (아래는 모두 Claude 호출 없이 바로 답해요):
 - "몇 시야?" / "오늘 날짜" : 지금 시각과 날짜
 - "메모: 우유 사기" / "메모 목록" / "메모 검색 우유" / "메모 삭제 3" : 메모
+- "할 일: 보고서 쓰기" / "할 일 목록" / "할 일 완료 3" / "할 일 삭제 3" : 할 일
 - "10분 뒤에 회의 알려줘" / "내일 9시에 병원 가기 알려줘" / "알림 목록" : 리마인더
 - "10km는 몇 마일" / "100 화씨를 섭씨로" / "30평은 몇 제곱미터" : 단위 변환
 - "다음 공휴일" / "올해 공휴일" / "오늘 공휴일이야?" : 공휴일
@@ -119,6 +121,93 @@ def _memo_delete(args: str, current: datetime, data_dir: Path) -> str:
     if removed is None:
         return f"#{m.group()} 메모는 없어요. '메모 목록'으로 번호를 확인해 주세요."
     return f"#{removed.id} 메모를 지웠어요: {removed.text}"
+
+
+# ---- 할 일 ----
+
+# "12월 1일까지 보고서 쓰기", "2026-12-01까지 보고서 쓰기"처럼 앞에 마감일을 붙일 수 있다.
+_TODO_DUE = re.compile(
+    r"^\s*(?P<due>\d{4}\s*[-./]\s*\d{1,2}\s*[-./]\s*\d{1,2}"
+    r"|(?:\d{4}\s*년\s*)?\d{1,2}\s*월\s*\d{1,2}\s*일)\s*까지\s*(?P<rest>.*)$"
+)
+
+
+def _format_todo(t: todo.Todo, today: date) -> str:
+    line = f"#{t.id} {t.text}"
+    due = t.due_date
+    if due is not None:
+        days = (due - today).days
+        when = "오늘" if days == 0 else (f"D-{days}" if days > 0 else f"{-days}일 지남")
+        year = "" if due.year == today.year else f"{due.year}년 "
+        line += f" (마감 {year}{due.month}월 {due.day}일, {when})"
+    return f"{line} [완료]" if t.done else line
+
+
+def _todo_add(args: str, current: datetime, data_dir: Path) -> str:
+    if not args:
+        return "무엇을 할 일에 넣을까요? '할 일: 보고서 쓰기'처럼 말해 주세요."
+    due: date | None = None
+    m = _TODO_DUE.match(args)
+    if m:
+        due = _parse_date(m.group("due"), current.date())
+        if due is None:
+            return "마감일을 이해하지 못했어요. '할 일: 12월 1일까지 보고서 쓰기'처럼 말해 주세요."
+        args = m.group("rest").strip()
+        if not args:
+            return "무엇을 할 일에 넣을까요? '할 일: 12월 1일까지 보고서 쓰기'처럼 말해 주세요."
+    try:
+        saved = todo.add(data_dir, args, now=current, due=due)
+    except todo.TodoError as e:
+        return str(e)
+    reply = f"할 일에 넣었어요 (#{saved.id}): {saved.text}"
+    if due is not None:
+        reply += f" (마감 {format_date(due)})"
+    return reply
+
+
+def _todo_list(args: str, current: datetime, data_dir: Path) -> str:
+    include_done = bool(args.strip())  # "할 일 전체" / "할 일 모두 보여줘"
+    items = todo.list_todos(data_dir, include_done=include_done)
+    if not items:
+        if include_done:
+            return "저장된 할 일이 없어요. '할 일: 보고서 쓰기'처럼 넣어 보세요."
+        return "남은 할 일이 없어요."
+    head = (
+        f"할 일이 {len(items)}개 있어요" if include_done else f"남은 할 일이 {len(items)}개 있어요"
+    )
+    shown = items[:TODO_LIST_LIMIT]
+    if len(items) > len(shown):
+        head += f" (앞의 {len(shown)}개만 보여드려요)"
+    today = current.date()
+    return f"{head}:\n" + "\n".join(_format_todo(t, today) for t in shown)
+
+
+def _todo_id(args: str) -> int | None:
+    m = re.search(r"\d+", args)
+    return int(m.group()) if m else None
+
+
+def _todo_done(args: str, current: datetime, data_dir: Path) -> str:
+    todo_id = _todo_id(args)
+    if todo_id is None:
+        return "완료할 할 일 번호를 알려 주세요. '할 일 완료 3'처럼요."
+    try:
+        done = todo.complete(data_dir, todo_id, now=current)
+    except todo.TodoError as e:
+        return str(e)
+    if done is None:
+        return f"#{todo_id} 할 일은 없어요. '할 일 목록'으로 번호를 확인해 주세요."
+    return f"#{done.id} 할 일을 완료했어요: {done.text}"
+
+
+def _todo_delete(args: str, current: datetime, data_dir: Path) -> str:
+    todo_id = _todo_id(args)
+    if todo_id is None:
+        return "지울 할 일 번호를 알려 주세요. '할 일 삭제 3'처럼요."
+    removed = todo.delete(data_dir, todo_id)
+    if removed is None:
+        return f"#{todo_id} 할 일은 없어요. '할 일 전체'로 번호를 확인해 주세요."
+    return f"#{removed.id} 할 일을 지웠어요: {removed.text}"
 
 
 # ---- 리마인더 ----
@@ -257,6 +346,10 @@ _HANDLERS: dict[str, _Handler] = {
     "memo_list": _memo_list,
     "memo_search": _memo_search,
     "memo_delete": _memo_delete,
+    "todo_add": _todo_add,
+    "todo_list": _todo_list,
+    "todo_done": _todo_done,
+    "todo_delete": _todo_delete,
     "remind_add": _remind_add,
     "remind_list": _remind_list,
     "convert": _convert,

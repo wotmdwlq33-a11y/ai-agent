@@ -1,7 +1,7 @@
 """요청을 어디로 보낼지 결정한다.
 
 - local: API 호출 없이 Jev가 바로 답할 수 있는 요청
-  (시간, 날짜, 도움말, 초기화, 메모, 리마인더, 단위 변환, 공휴일/D-day)
+  (시간, 날짜, 도움말, 초기화, 메모, 할 일, 리마인더, 단위 변환, 공휴일/D-day)
 - claude: 그 외 모든 요청. 요청 난이도에 따라 effort(low/medium/high)를 고른다.
 
 규칙 기반이라 추가 API 호출이 없고, 결과는 항상 같다(테스트 가능).
@@ -46,6 +46,10 @@ _DATE = (
     r"|(?:\d{4}\s*년\s*)?\d{1,2}\s*월\s*\d{1,2}\s*일"
 )
 _ASK = r"(?:이야|야|예요|이에요|인가요|이니|니|이지|지|일까|임)?"
+# 할 일 명령의 머리말. "오늘 할 일이 뭐가 있을까?"처럼 앞에 다른 말이 있으면 맞지 않는다.
+_TODO = r"(?:할\s*일|투두|(?i:to-?do))"
+_TODO_ALL = r"(?:전체|전부|모두|완료\s*포함)"
+_DONE = rf"(?:완료|완료\s*처리|끝|체크|완료해\s*{_PLEASE}|완료\s*처리해\s*{_PLEASE})"
 
 LOCAL_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
     ("help", re.compile(r"^\s*(/help|도움말|help|뭐\s*할\s*수\s*있어)" + _END, re.I)),
@@ -94,6 +98,47 @@ LOCAL_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
             + _END
             + rf"|^\s*메모\s*{_MEMO_VERB}"
             + _END
+        ),
+    ),
+    # 할 일
+    (
+        "todo_list",
+        re.compile(
+            rf"^\s*(?:내\s*)?{_TODO}\s*(?P<args>{_TODO_ALL})\s*(?:{_SHOW})?"
+            rf"(?:\s*보여\s*{_PLEASE})?"
+            + _END
+            + rf"|^\s*(?:내\s*)?{_TODO}\s*{_SHOW}(?:\s*보여\s*{_PLEASE})?"
+            + _END
+        ),
+    ),
+    (
+        "todo_done",
+        re.compile(
+            rf"^\s*{_TODO}\s*{_DONE}\s*#?(?P<args>\d+)\s*번?(?:\s*{_DONE})?"
+            + _END
+            + rf"|^\s*{_TODO}\s*#?(?P<args2>\d+)\s*번?\s*(?:을|를)?\s*{_DONE}"
+            + _END
+            + rf"|^\s*#?(?P<args3>\d+)\s*번\s*{_TODO}\s*(?:을|를)?\s*{_DONE}"
+            + _END
+        ),
+    ),
+    (
+        "todo_delete",
+        re.compile(
+            rf"^\s*{_TODO}\s*{_DELETE}\s*#?(?P<args>\d+)\s*번?(?:\s*{_DELETE})?"
+            + _END
+            + rf"|^\s*{_TODO}\s*#?(?P<args2>\d+)\s*번?\s*(?:을|를)?\s*{_DELETE}"
+            + _END
+            + rf"|^\s*#?(?P<args3>\d+)\s*번\s*{_TODO}\s*(?:을|를)?\s*{_DELETE}"
+            + _END
+        ),
+    ),
+    (
+        "todo_add",
+        re.compile(
+            rf"^\s*{_TODO}\s*(?:추가|등록)?\s*[:：]\s*(?P<args>.*?)\s*$"
+            rf"|^\s*{_TODO}\s*(?:추가|등록)(?:해\s*{_PLEASE})?\s+(?P<args2>.+?)\s*$"
+            rf"|^\s*{_TODO}\s*(?:추가|등록)(?:해\s*{_PLEASE})?" + _END
         ),
     ),
     # 리마인더
@@ -163,6 +208,8 @@ _QUESTIONISH = re.compile(
 
 # "…라고 메모해줘"의 앞부분에 다른 부탁(…해줘, 콜론)이 들어 있는지
 _OTHER_REQUEST = re.compile(rf"[:：]|해\s*{_PLEASE}|{_PLEASE}\s*$")
+# "메모 추가 해줘 …"처럼 '추가'와 띄어 쓴 동사구가 본문 앞에 남은 경우
+_LEADING_PLEASE = re.compile(rf"^해\s*{_PLEASE}(?:\s+|{_END})")
 
 # 깊게 생각해야 하는 요청을 나타내는 단어
 HIGH_KEYWORDS = re.compile(
@@ -187,7 +234,7 @@ def _match_args(m: re.Match[str]) -> str:
 def _accept(skill: str, m: re.Match[str], text: str) -> bool:
     """패턴이 맞아도 로컬로 처리하면 안 되는 경우를 거른다."""
     loose = m.groupdict().get("args2") is not None or m.groupdict().get("args3") is not None
-    if skill in ("memo_add", "memo_search") and loose and _QUESTIONISH.search(text):
+    if skill in ("memo_add", "memo_search", "todo_add") and loose and _QUESTIONISH.search(text):
         return False  # ':' 없는 느슨한 형태는 질문이면 Claude로
     args3 = m.groupdict().get("args3")
     if skill == "memo_add" and args3 and _OTHER_REQUEST.search(args3):
@@ -206,6 +253,9 @@ def _route_args(skill: str, m: re.Match[str]) -> str:
         # "우유 사기라고 메모해줘" → "우유 사기". '이라고'의 '이'는 남긴다
         # ("고양이라고"의 '이'는 낱말의 일부일 수 있어서).
         args = re.sub(r"\s*라고$", "", args).strip()
+    if skill in ("memo_add", "todo_add") and m.groupdict().get("args2"):
+        # "할 일 추가 해줘 보고서 쓰기" → "보고서 쓰기", "메모 추가 해줘" → "" (안내 문구)
+        args = _LEADING_PLEASE.sub("", args, count=1).strip()
     return args
 
 

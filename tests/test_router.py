@@ -215,3 +215,93 @@ def test_noon_reminder_routes_locally():
 
 def test_noon_inside_word_is_not_reminder():
     assert route("정오표 수정 알림 맞춰줘").target == "claude"
+
+
+@pytest.mark.parametrize(
+    "text, skill, args",
+    [
+        ("할 일: 보고서 쓰기", "todo_add", "보고서 쓰기"),
+        ("할일: 보고서 쓰기", "todo_add", "보고서 쓰기"),
+        ("할 일 추가: 보고서 쓰기", "todo_add", "보고서 쓰기"),
+        ("할 일 추가 보고서 쓰기", "todo_add", "보고서 쓰기"),
+        ("할 일 추가해줘 보고서 쓰기", "todo_add", "보고서 쓰기"),
+        ("할 일 등록 장보기", "todo_add", "장보기"),
+        ("todo: 장보기", "todo_add", "장보기"),
+        ("할 일: 앱 출시 준비 어떻게 할까?", "todo_add", "앱 출시 준비 어떻게 할까?"),
+        ("할 일 추가", "todo_add", ""),
+        ("할 일 목록", "todo_list", ""),
+        ("할일 보여줘", "todo_list", ""),
+        ("내 할 일 뭐 있어?", "todo_list", ""),
+        ("투두 목록", "todo_list", ""),
+        ("투두 리스트", "todo_list", ""),
+        ("TODO 목록", "todo_list", ""),
+        ("할 일 전체", "todo_list", "전체"),
+        ("할 일 전체 목록", "todo_list", "전체"),
+        ("할 일 모두 보여줘", "todo_list", "모두"),
+        ("할 일 완료 3", "todo_done", "3"),
+        ("할 일 완료 #3", "todo_done", "3"),
+        ("할 일 3번 완료", "todo_done", "3"),
+        ("할 일 3 완료해줘", "todo_done", "3"),
+        ("3번 할 일 완료", "todo_done", "3"),
+        ("투두 완료 3", "todo_done", "3"),
+        ("할 일 삭제 3", "todo_delete", "3"),
+        ("할 일 3번 삭제", "todo_delete", "3"),
+        ("3번 할 일 지워줘", "todo_delete", "3"),
+    ],
+)
+def test_todo_commands(text, skill, args):
+    r = route(text)
+    assert (r.target, r.skill, r.args) == ("local", skill, args)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "할 일 앱 추천해 줘",
+        "오늘 할 일이 뭐가 있을까?",
+        "오늘 할 일 정리해줘",
+        "할 일 목록 정리하는 법",
+        "할 일 관리 방법 알려줘",
+        "할 일 추가 기능 어떻게 써?",
+        "할 일 추가 방법",
+        "투두 앱 뭐가 좋아?",
+        "투두리스트 잘 쓰는 법",
+        "할 일",
+        "할 일 완료",  # 번호가 없으면 명령이 아니다 (메모 삭제와 같음)
+        "할 일 삭제",
+        "해야 할 일 목록 만들어 줘",
+    ],
+)
+def test_todo_near_misses_go_to_claude(text):
+    assert route(text).target == "claude"
+
+
+@pytest.mark.parametrize(
+    "text, skill",
+    [
+        ("메모: 할 일 정리", "memo_add"),
+        ("메모 목록", "memo_list"),
+        ("알림 목록", "remind_list"),
+        ("내일 9시에 할 일 확인 알려줘", "remind_add"),
+    ],
+)
+def test_todo_does_not_steal_other_commands(text, skill):
+    assert route(text).skill == skill
+
+
+@pytest.mark.parametrize(
+    ("text", "skill", "args"),
+    [
+        ("할 일 추가 해줘", "todo_add", ""),
+        ("할 일 추가 해 줘", "todo_add", ""),
+        ("할 일 등록 해주세요", "todo_add", ""),
+        ("할 일 추가 해줘 보고서 쓰기", "todo_add", "보고서 쓰기"),
+        ("메모 추가 해줘", "memo_add", ""),
+        ("메모 추가 해 줘요", "memo_add", ""),
+        ("메모 추가 해주세요 우유 사기", "memo_add", "우유 사기"),
+        ("메모 추가 해외 출장", "memo_add", "해외 출장"),
+    ],
+)
+def test_spaced_please_verb_is_not_saved_as_content(text, skill, args):
+    r = route(text)
+    assert (r.target, r.skill, r.args) == ("local", skill, args)
