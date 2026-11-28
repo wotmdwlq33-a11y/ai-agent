@@ -128,7 +128,7 @@ def _memo_delete(args: str, current: datetime, data_dir: Path) -> str:
 # "12월 1일까지 보고서 쓰기", "2026-12-01까지 보고서 쓰기"처럼 앞에 마감일을 붙일 수 있다.
 _TODO_DUE = re.compile(
     r"^\s*(?P<due>\d{4}\s*[-./]\s*\d{1,2}\s*[-./]\s*\d{1,2}"
-    r"|(?:\d{4}\s*년\s*)?\d{1,2}\s*월\s*\d{1,2}\s*일)\s*까지\s+(?P<rest>\S.*)$"
+    r"|(?:\d{4}\s*년\s*)?\d{1,2}\s*월\s*\d{1,2}\s*일)\s*까지\s*(?P<rest>.*)$"
 )
 
 
@@ -138,7 +138,8 @@ def _format_todo(t: todo.Todo, today: date) -> str:
     if due is not None:
         days = (due - today).days
         when = "오늘" if days == 0 else (f"D-{days}" if days > 0 else f"{-days}일 지남")
-        line += f" (마감 {due.month}월 {due.day}일, {when})"
+        year = "" if due.year == today.year else f"{due.year}년 "
+        line += f" (마감 {year}{due.month}월 {due.day}일, {when})"
     return f"{line} [완료]" if t.done else line
 
 
@@ -151,7 +152,9 @@ def _todo_add(args: str, current: datetime, data_dir: Path) -> str:
         due = _parse_date(m.group("due"), current.date())
         if due is None:
             return "마감일을 이해하지 못했어요. '할 일: 12월 1일까지 보고서 쓰기'처럼 말해 주세요."
-        args = m.group("rest")
+        args = m.group("rest").strip()
+        if not args:
+            return "무엇을 할 일에 넣을까요? '할 일: 12월 1일까지 보고서 쓰기'처럼 말해 주세요."
     try:
         saved = todo.add(data_dir, args, now=current, due=due)
     except todo.TodoError as e:

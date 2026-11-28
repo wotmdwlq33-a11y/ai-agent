@@ -180,6 +180,47 @@ def test_todo_add_with_due_date(tmp_path):
     assert "#3 지난 일 (마감 11월 1일, 4일 지남)" in listing
 
 
+def test_todo_list_shows_year_when_different(tmp_path):
+    say("할 일: 2027-01-01까지 신년 계획", tmp_path)
+    say("할 일: 2026-12-01까지 보고서", tmp_path)
+    listing = say("할 일 목록", tmp_path)
+    assert "#1 신년 계획 (마감 2027년 1월 1일, D-57)" in listing
+    assert "#2 보고서 (마감 12월 1일, D-26)" in listing
+
+
+def test_todo_add_past_month_day_rolls_to_next_year(tmp_path):
+    # 연도 없이 쓴 날짜가 이미 지났으면 내년으로 본다(D-day와 같은 규칙).
+    assert say("할 일: 11월 1일까지 계획 세우기", tmp_path) == (
+        "할 일에 넣었어요 (#1): 계획 세우기 (마감 2027년 11월 1일(월))"
+    )
+    assert "(마감 2027년 11월 1일, D-361)" in say("할 일 목록", tmp_path)
+
+
+def test_todo_add_due_without_space(tmp_path):
+    assert say("할 일: 12월1일까지보고서", tmp_path) == (
+        "할 일에 넣었어요 (#1): 보고서 (마감 2026년 12월 1일(화))"
+    )
+    assert say("할 일: 2026-12-02까지세금 내기", tmp_path) == (
+        "할 일에 넣었어요 (#2): 세금 내기 (마감 2026년 12월 2일(수))"
+    )
+
+
+@pytest.mark.parametrize(
+    "text", ["할 일: 12월 1일까지", "할 일: 12월 1일까지  ", "할 일: 2026-12-01까지"]
+)
+def test_todo_add_due_without_text_asks(tmp_path, text):
+    assert say(text, tmp_path).startswith("무엇을 할 일에 넣을까요?")
+    assert not (tmp_path / "todos.json").exists()
+
+
+def test_todo_add_plain_text_with_kkaji(tmp_path):
+    assert say("할 일: 끝까지 읽기", tmp_path) == "할 일에 넣었어요 (#1): 끝까지 읽기"
+    assert say("할 일: 내일까지 숙제", tmp_path) == "할 일에 넣었어요 (#2): 내일까지 숙제"
+    assert say("할 일 목록", tmp_path) == (
+        "남은 할 일이 2개 있어요:\n#1 끝까지 읽기\n#2 내일까지 숙제"
+    )
+
+
 def test_todo_add_bad_due_date(tmp_path):
     assert say("할 일: 13월 40일까지 보고서", tmp_path).startswith("마감일을 이해하지 못했어요")
     assert not (tmp_path / "todos.json").exists()
