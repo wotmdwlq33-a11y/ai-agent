@@ -1,7 +1,7 @@
 name: Claude credit run
 
 # claude/credit-run 브랜치에 push 되거나 Actions 탭에서 수동 실행하면 돈다.
-# 결과는 main 대상 PR 로만 올라온다.
+# claude/deep-work 기준으로 이어서 작업하고, 결과는 claude/deep-work 대상 PR 로만 올라온다.
 on:
   push:
     branches: [claude/credit-run]
@@ -23,7 +23,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: main
+          ref: claude/deep-work
           fetch-depth: 0
       - uses: actions/setup-python@v5
         with:
@@ -50,7 +50,8 @@ jobs:
             4. README 에 구조와 실행 방법을 추가한다.
 
             공통 규칙:
-            - 지금 체크아웃된 것은 main 브랜치다. 새 브랜치 `claude/auto-${{ github.run_id }}`를 만들어 작업하고, 끝나면 push한 뒤 `gh pr create --base main`으로 PR을 연다. main에 직접 push하지 않는다.
+            - 지금 체크아웃된 것은 `claude/deep-work` 브랜치다. 이전 세션이 이미 이 브랜치에서 테스트·CI·프로토타입·문서 작업을 해 두었다(아직 main 에 병합되지 않은 열린 PR). 위 작업 목록 중 이미 된 것은 다시 만들지 말고, 먼저 기존 코드·문서·테스트를 읽고 전체 테스트를 돌려 현재 상태를 파악한 뒤 빠진 테스트, 실패하는 테스트, 발견된 버그, 문서의 공백만 보강한다.
+            - 새 브랜치 `claude/auto-${{ github.run_id }}`를 만들어 작업하고, 끝나면 push한 뒤 `gh pr create --base claude/deep-work`로 PR을 연다. main 이나 claude/deep-work 에 직접 push하지 않는다.
             - PR 제목과 본문은 한국어로 쓴다. 본문에는 무엇을 왜 바꿨는지, 실행한 명령과 결과(테스트 통과 여부), 남은 한계를 적는다.
             - 작은 커밋 여러 개로 나누고, 커밋 메시지는 한국어로 쓴다.
             - 비밀값·API 키를 파일에 쓰지 않는다. 대용량 바이너리(모델 가중치, 데이터셋)는 커밋하지 않는다.
