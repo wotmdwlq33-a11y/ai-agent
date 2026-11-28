@@ -287,3 +287,21 @@ def test_todo_near_misses_go_to_claude(text):
 )
 def test_todo_does_not_steal_other_commands(text, skill):
     assert route(text).skill == skill
+
+
+@pytest.mark.parametrize(
+    ("text", "skill", "args"),
+    [
+        ("할 일 추가 해줘", "todo_add", ""),
+        ("할 일 추가 해 줘", "todo_add", ""),
+        ("할 일 등록 해주세요", "todo_add", ""),
+        ("할 일 추가 해줘 보고서 쓰기", "todo_add", "보고서 쓰기"),
+        ("메모 추가 해줘", "memo_add", ""),
+        ("메모 추가 해 줘요", "memo_add", ""),
+        ("메모 추가 해주세요 우유 사기", "memo_add", "우유 사기"),
+        ("메모 추가 해외 출장", "memo_add", "해외 출장"),
+    ],
+)
+def test_spaced_please_verb_is_not_saved_as_content(text, skill, args):
+    r = route(text)
+    assert (r.target, r.skill, r.args) == ("local", skill, args)

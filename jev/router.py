@@ -208,6 +208,8 @@ _QUESTIONISH = re.compile(
 
 # "…라고 메모해줘"의 앞부분에 다른 부탁(…해줘, 콜론)이 들어 있는지
 _OTHER_REQUEST = re.compile(rf"[:：]|해\s*{_PLEASE}|{_PLEASE}\s*$")
+# "메모 추가 해줘 …"처럼 '추가'와 띄어 쓴 동사구가 본문 앞에 남은 경우
+_LEADING_PLEASE = re.compile(rf"^해\s*{_PLEASE}(?:\s+|{_END})")
 
 # 깊게 생각해야 하는 요청을 나타내는 단어
 HIGH_KEYWORDS = re.compile(
@@ -251,6 +253,9 @@ def _route_args(skill: str, m: re.Match[str]) -> str:
         # "우유 사기라고 메모해줘" → "우유 사기". '이라고'의 '이'는 남긴다
         # ("고양이라고"의 '이'는 낱말의 일부일 수 있어서).
         args = re.sub(r"\s*라고$", "", args).strip()
+    if skill in ("memo_add", "todo_add") and m.groupdict().get("args2"):
+        # "할 일 추가 해줘 보고서 쓰기" → "보고서 쓰기", "메모 추가 해줘" → "" (안내 문구)
+        args = _LEADING_PLEASE.sub("", args, count=1).strip()
     return args
 
 
