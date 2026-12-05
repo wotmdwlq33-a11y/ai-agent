@@ -1,5 +1,7 @@
 # Jev — 개인 비서 (Jev ↔ Claude 라우팅)
 
+[English](README.en.md) · 한국어 · 라이선스: [MIT](LICENSE)
+
 Jev는 요청을 받아 **간단한 것은 직접 처리**하고, 나머지는 **Claude API로 넘기는** 개인 비서입니다.
 시간·날짜·메모·알림·단위 변환·공휴일 같은 요청은 API 호출 없이 바로 답하고,
 그 밖의 질문만 Claude에게 보냅니다.
